@@ -10,6 +10,12 @@ const NavIcon = ({ view }) => {
       <rect x="14" y="14" width="7" height="7" rx="1" />
     </svg>
   );
+  if (view === 'demo') return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 6v6l4 2" />
+    </svg>
+  );
   if (view === 'analytics') return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
@@ -67,7 +73,7 @@ export default function Navbar({ activeView, setActiveView }) {
             </svg>
           </div>
           <div className="brand-text">
-            <span className="brand-name">BioLink</span>
+            <span className="brand-name">TraceID</span>
             <span className="brand-sub">Biometric ID System v2.4</span>
           </div>
         </div>
@@ -84,7 +90,7 @@ export default function Navbar({ activeView, setActiveView }) {
               id={`nav-${view}`}
             >
               <NavIcon view={view} />
-              <span>{view === 'dashboard' ? 'Dashboard' : view === 'analytics' ? 'Analytics' : 'Register'}</span>
+              <span>{view === 'dashboard' ? 'Dashboard' : 'Register'}</span>
               {activeView === view && <div className="nav-btn__indicator" />}
             </button>
           ))}

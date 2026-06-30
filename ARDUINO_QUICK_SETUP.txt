@@ -1,0 +1,39 @@
+========================================
+  ARDUINO QUICK SETUP - TraceID
+========================================
+
+PROBLEM: "Arduino fingerprint scanner not connected"
+
+SOLUTION:
+1. Open Arduino IDE
+2. Upload correct sketch:
+   - For BIOMETRIC SEARCH: fingerprint_verify_FIXED.ino
+   - For REGISTRATION: fingerprint_enroll_FIXED.ino
+3. Close Arduino IDE completely
+4. Restart backend: node server.js
+
+CURRENT ISSUE: Wrong sketch or COM6 blocked
+
+SKETCHES AVAILABLE:
+✅ fingerprint_enroll_FIXED.ino  → For REGISTRATION (clean code)
+✅ fingerprint_verify_FIXED.ino  → For BIOMETRIC SEARCH (clean code)
+❌ fingerprint_enroll.ino        → Old version (formatting issues)
+❌ fingerprint_verify.ino        → Old version
+
+QUICK FIX FOR BIOMETRIC SEARCH:
+1. Upload: Backend/arduino/fingerprint_verify_FIXED.ino
+2. Close Arduino IDE
+3. Restart backend
+4. Should show: "🔗 Arduino fingerprint scanner ready"
+
+QUICK FIX FOR REGISTRATION:
+1. Upload: Backend/arduino/fingerprint_enroll_FIXED.ino
+2. Close Arduino IDE  
+3. Restart backend
+4. Should show: "🔗 Arduino fingerprint scanner ready"
+
+KEY FIXES IN NEW CODE:
+- Added #include <SoftwareSerial.h>
+- Proper formatting and indentation
+- Clear comments and structure
+- Compatible with Node.js backend

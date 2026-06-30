@@ -14,12 +14,12 @@
   border-radius: 14px;
   overflow: hidden;
   box-shadow:
-    0 4px 24px rgba(0,0,0,0.35),
-    0 1px 4px rgba(0,0,0,0.2),
-    inset 0 1px 0 rgba(255,255,255,0.6);
+    0 4px 24px rgba(0, 0, 0, 0.35),
+    0 1px 4px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.6);
   font-family: Arial, 'Helvetica Neue', sans-serif;
   position: relative;
-  border: 1px solid rgba(0,0,0,0.1);
+  border: 1px solid rgba(0, 0, 0, 0.1);
 }
 
 /* Subtle texture overlay */
@@ -32,7 +32,10 @@
   z-index: 0;
 }
 
-.aadhaar-card > * { position: relative; z-index: 1; }
+.aadhaar-card>* {
+  position: relative;
+  z-index: 1;
+}
 
 /* Top row: flag + emblem + logo */
 .aadhaar-top-row {
@@ -40,7 +43,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 12px 14px 8px;
-  background: linear-gradient(180deg, #fffdf5 0%, rgba(245,242,235,0) 100%);
+  background: linear-gradient(180deg, #fffdf5 0%, rgba(245, 242, 235, 0) 100%);
 }
 
 .aadhaar-stripes-emblem {
@@ -62,7 +65,7 @@
   letter-spacing: 0.5px;
   padding: 2px 0 8px;
   font-family: 'Times New Roman', Times, serif;
-  text-shadow: 0 1px 0 rgba(255,255,255,0.8);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
 /* Body */
@@ -82,7 +85,7 @@
   border-radius: 4px;
   overflow: hidden;
   background: #c8d8e8;
-  box-shadow: inset 0 1px 3px rgba(0,0,0,0.2);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
 /* Details */
@@ -109,6 +112,7 @@
   gap: 4px;
   line-height: 1.3;
 }
+
 .aadhaar-field-label {
   font-size: 10.5px;
   font-weight: 700;
@@ -116,6 +120,7 @@
   white-space: nowrap;
   flex-shrink: 0;
 }
+
 .aadhaar-field-val {
   font-size: 10.5px;
   color: #222;
@@ -151,9 +156,14 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 14px 10px;
-  background: linear-gradient(180deg, rgba(255,253,245,0.6) 0%, rgba(230,226,215,0.4) 100%);
+  background: linear-gradient(180deg, rgba(255, 253, 245, 0.6) 0%, rgba(230, 226, 215, 0.4) 100%);
 }
-.aadhaar-footer-left { display: flex; align-items: center; }
+
+.aadhaar-footer-left {
+  display: flex;
+  align-items: center;
+}
+
 .aadhaar-qr {
   border: 1px solid #555;
   border-radius: 3px;
@@ -161,12 +171,14 @@
   background: white;
   padding: 2px;
 }
+
 .aadhaar-footer-right {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
   gap: 2px;
 }
+
 .aadhaar-my-aadhaar {
   font-size: 17px;
   font-weight: 900;
@@ -174,6 +186,7 @@
   letter-spacing: 1px;
   font-family: 'Times New Roman', Times, serif;
 }
+
 .aadhaar-website {
   font-size: 9px;
   color: #555;
@@ -191,7 +204,7 @@
   border-radius: 50%;
   border-top-color: var(--blue-bright);
   border-style: solid;
-  border-color: rgba(0,170,255,0.3);
+  border-color: rgba(0, 170, 255, 0.3);
   animation: rotate-slow 0.8s linear infinite;
   flex-shrink: 0;
 }

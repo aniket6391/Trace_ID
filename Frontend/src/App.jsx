@@ -10,6 +10,8 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
   // When truthy, Dashboard will auto-start the scan on mount
   const [autoScan, setAutoScan] = useState(false);
+  // Trigger to force Dashboard to refresh data
+  const [dashboardRefreshTrigger, setDashboardRefreshTrigger] = useState(0);
 
   const showToast = (message, type = 'info') => {
     const id = Date.now();
@@ -22,10 +24,19 @@ export default function App() {
   /** Called from Register's "Find" button */
   const goToDashboardAndScan = () => {
     setAutoScan(true);
+    setDashboardRefreshTrigger(prev => prev + 1); // Force refresh
     setActiveView('dashboard');
   };
 
   const handleDashboardAutoScanConsumed = () => setAutoScan(false);
+
+  // When switching to dashboard, trigger a refresh
+  const handleViewChange = (view) => {
+    if (view === 'dashboard') {
+      setDashboardRefreshTrigger(prev => prev + 1);
+    }
+    setActiveView(view);
+  };
 
   return (
     <div className="app-shell">
@@ -34,15 +45,16 @@ export default function App() {
       <div className="ambient-orb orb-2" />
       <div className="ambient-orb orb-3" />
 
-      <Navbar activeView={activeView} setActiveView={setActiveView} />
+      <Navbar activeView={activeView} setActiveView={handleViewChange} />
 
       <main className="main-content">
         {activeView === 'dashboard' ? (
           <Dashboard
-            key={`dashboard-${autoScan}`}
+            key={`dashboard-${autoScan}-${dashboardRefreshTrigger}`}
             showToast={showToast}
             autoScan={autoScan}
             onAutoScanConsumed={handleDashboardAutoScanConsumed}
+            refreshTrigger={dashboardRefreshTrigger}
           />
         ) : (
           <Register

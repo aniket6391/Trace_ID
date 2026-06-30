@@ -1,10 +1,22 @@
 import { useState, useEffect, useRef } from 'react';
 import './FingerprintScanner.css';
 
-export default function FingerprintScanner({ onCapture, mode = 'register', compact = false, autoStart = false }) {
+/** Derive a deterministic BIO-XXX-XXXX style UID from WebAuthn rawId bytes */
+function deriveBioUID(rawId) {
+  const bytes = new Uint8Array(rawId);
+  // Use first 6 bytes to build three 3-digit groups
+  const g1 = ((bytes[0] << 4) | (bytes[1] >> 4)) % 900 + 100;
+  const g2 = ((bytes[2] << 4) | (bytes[3] >> 4)) % 900 + 100;
+  const g3 = ((bytes[4] << 4) | (bytes[5] >> 4)) % 9000 + 1000;
+  return `BIO-${g1}-${g2}-${g3}`;
+}
+
+export default function FingerprintScanner({ onCapture, mode = 'register', compact = false, autoStart = false, useWebAuthn = false }) {
   const [state, setState] = useState('idle'); // idle | scanning | captured | error
   const [progress, setProgress] = useState(0);
   const [template, setTemplate] = useState('');
+  const [bioId, setBioId] = useState('');
+  const [fingerprintImage, setFingerprintImage] = useState(''); // Store captured image
   const intervalRef = useRef(null);
   const rafRef = useRef(null);
 
@@ -15,32 +27,125 @@ export default function FingerprintScanner({ onCapture, mode = 'register', compa
     return `BIO:AES256:new_${Date.now()}:${btoa(raw).substring(0, 44)}`;
   };
 
-  const startScan = () => {
+  const startScan = async () => {
     if (state === 'scanning') return;
     setState('scanning');
     setProgress(0);
     setTemplate('');
 
-    const startTime = Date.now();
-    const duration = 3200;
+    // Try hardware fingerprint scanner first
+    try {
+      const endpoint = mode === 'register' 
+        ? '/api/enroll-fingerprint'
+        : '/api/verify-fingerprint';
 
-    const tick = () => {
-      const elapsed = Date.now() - startTime;
-      const pct = Math.min((elapsed / duration) * 100, 100);
-      setProgress(pct);
-      if (pct < 100) {
+      // Animate progress bar while waiting
+      let rawProgress = 0;
+      const tick = () => {
+        rawProgress += 0.8;
+        if (rawProgress > 95) rawProgress = 15; // bounce loop
+        setProgress(rawProgress);
         rafRef.current = requestAnimationFrame(tick);
-      } else {
-        const t = generateTemplate();
+      };
+      rafRef.current = requestAnimationFrame(tick);
+
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+
+      cancelAnimationFrame(rafRef.current);
+      const data = await response.json();
+
+      if (data.success) {
+        setProgress(100);
+        const bioUID = data.bioId;
+        const t = data.template || generateTemplate();
+        setBioId(bioUID);
         setTemplate(t);
         setState('captured');
-        if (onCapture) onCapture(t);
+        if (onCapture) onCapture(t, bioUID);
+      } else {
+        throw new Error(data.message || 'Hardware scanner failed');
       }
-    };
-    rafRef.current = requestAnimationFrame(tick);
+
+    } catch (hardwareError) {
+      cancelAnimationFrame(rafRef.current);
+      console.warn('Hardware scanner not available:', hardwareError.message);
+      
+      // Fallback to WebAuthn if hardware fails
+      if (useWebAuthn && window.PublicKeyCredential) {
+        let rawProgress = 0;
+        const tick = () => {
+          rawProgress += 1.2;
+          if (rawProgress > 95) rawProgress = 15;
+          setProgress(rawProgress);
+          rafRef.current = requestAnimationFrame(tick);
+        };
+        rafRef.current = requestAnimationFrame(tick);
+
+        try {
+          const challenge = new Uint8Array(32);
+          window.crypto.getRandomValues(challenge);
+          const userId = new Uint8Array(16);
+          window.crypto.getRandomValues(userId);
+
+          const credential = await navigator.credentials.create({
+            publicKey: {
+              challenge,
+              rp: { name: "TraceID Aadhaar System" },
+              user: { id: userId, name: "traceid_user", displayName: "TraceID User" },
+              pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+              authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
+              timeout: 60000
+            }
+          });
+
+          cancelAnimationFrame(rafRef.current);
+          if (credential) {
+            setProgress(100);
+            const t = generateTemplate();
+            const bioUID = deriveBioUID(credential.rawId);
+            setBioId(bioUID);
+            setTemplate(t);
+            setState('captured');
+            if (onCapture) onCapture(t, bioUID);
+          }
+        } catch (err) {
+          cancelAnimationFrame(rafRef.current);
+          setState('error');
+          setProgress(0);
+          console.error("All biometric methods failed:", err);
+        }
+      } else {
+        // Final fallback - simulated scan
+        const startTime = Date.now();
+        const duration = 3200;
+
+        const tick = () => {
+          const elapsed = Date.now() - startTime;
+          const pct = Math.min((elapsed / duration) * 100, 100);
+          setProgress(pct);
+          if (pct < 100) {
+            rafRef.current = requestAnimationFrame(tick);
+          } else {
+            const t = generateTemplate();
+            const bioUID = `BIO-${Math.floor(Math.random() * 900) + 100}-${Math.floor(Math.random() * 900) + 100}-${Math.floor(Math.random() * 9000) + 1000}`;
+            setBioId(bioUID);
+            setTemplate(t);
+            setState('captured');
+            if (onCapture) onCapture(t, bioUID);
+          }
+        };
+        rafRef.current = requestAnimationFrame(tick);
+      }
+    }
   };
 
   const reset = () => {
+    setBioId('');
+    setFingerprintImage('');
     cancelAnimationFrame(rafRef.current);
     setState('idle');
     setProgress(0);
@@ -118,7 +223,7 @@ export default function FingerprintScanner({ onCapture, mode = 'register', compa
           {/* Idle prompt */}
           {state === 'idle' && (
             <div className="fp-idle-prompt">
-              <span>TOUCH TO SCAN</span>
+              <span>{mode === 'register' ? 'TOUCH TO REGISTER' : 'TOUCH TO SCAN'}</span>
             </div>
           )}
         </div>
@@ -155,11 +260,17 @@ export default function FingerprintScanner({ onCapture, mode = 'register', compa
         </div>
       </div>
 
-      {/* Template output */}
-      {template && (
+      {/* BioID / Template output */}
+      {state === 'captured' && mode === 'register' && bioId && (
+        <div className="fp-template animate-fade-in-up" style={{ textAlign: 'center' }}>
+          <span className="fp-template__label font-mono">BIOMETRIC UID ASSIGNED:</span>
+          <code className="fp-template__code font-mono" style={{ fontSize: '1rem', color: 'var(--neon-green)', letterSpacing: '0.1em', fontWeight: 'bold' }}>{bioId}</code>
+        </div>
+      )}
+      {state === 'captured' && mode !== 'register' && template && (
         <div className="fp-template animate-fade-in-up">
-          <span className="fp-template__label font-mono">ENCODED TEMPLATE:</span>
-          <code className="fp-template__code font-mono">{template}</code>
+          <span className="fp-template__label font-mono">SCAN VERIFIED:</span>
+          <code className="fp-template__code font-mono">{bioId || template.substring(0, 40) + '...'}</code>
         </div>
       )}
 

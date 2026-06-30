@@ -38,7 +38,7 @@
   display: grid;
   grid-template-columns: 1fr 380px;
   gap: 32px;
-  align-items: start;
+  align-items: stretch;  /* both columns same height */
 }
 
 /* Form card */
@@ -117,7 +117,7 @@
 
 /* Bio column */
 .register-bio { display: flex; flex-direction: column; gap: 16px; }
-.bio-card { padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+.bio-card { padding: 24px; display: flex; flex-direction: column; gap: 20px; flex: 1; }
 
 /* Stat mini */
 .stat-mini {

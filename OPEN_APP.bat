@@ -1,0 +1,3 @@
+@echo off
+echo Opening BioLink Application...
+start http://localhost:5174

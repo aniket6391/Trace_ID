@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import html2canvas from 'html2canvas';
+import { QRCode } from 'react-qr-code';
 import './AadhaarCard.css';
 
 /* ---------- SVG sub-components ---------- */
@@ -134,11 +135,27 @@ function formatDOB(dob) {
 }
 
 /* ===== Main Component ===== */
-export default function AadhaarCard({ userData }) {
+export default function AadhaarCard({ userData, bioId }) {
   const cardRef = useRef(null);
   const [downloading, setDownloading] = useState(false);
+  const [cardBaseUrl, setCardBaseUrl] = useState('/card');
 
-  const aadhaarNo = useRef(generateAadhaarNo()).current;
+  // Fetch the server's real network IP so QR works on phones
+  useEffect(() => {
+    fetch('/api/health')
+      .then(r => r.json())
+      .then(d => { if (d.cardBaseUrl) setCardBaseUrl(d.cardBaseUrl); })
+      .catch(() => {});
+  }, []);
+
+  // Always generate a fallback (hooks must not be conditional)
+  const fallbackNo = useRef(generateAadhaarNo()).current;
+  // Use the real biometric UID from Windows Hello scan if available
+  const aadhaarNo = bioId || fallbackNo;
+
+  // QR encodes a URL — scanning it opens the user's info page in any browser
+  const cleanBioId = aadhaarNo.replace(/\s/g, '');
+  const qrData = `${cardBaseUrl}/${cleanBioId}`;
 
   const handleDownload = async () => {
     if (!cardRef.current || downloading) return;
@@ -183,29 +200,33 @@ export default function AadhaarCard({ userData }) {
 
         {/* Body Row: Photo + Details */}
         <div className="aadhaar-body-row">
-          {/* Photo placeholder */}
+          {/* Photo placeholder or uploaded photo */}
           <div className="aadhaar-photo">
-            <svg viewBox="0 0 100 110" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
-              <rect width="100" height="110" fill="#c8d8e8" />
-              {/* Head */}
-              <circle cx="50" cy="32" r="22" fill="#e8c9a0" />
-              {/* Hair */}
-              <ellipse cx="50" cy="14" rx="22" ry="12" fill="#2a1a0a" />
-              <ellipse cx="28" cy="28" rx="10" ry="14" fill="#2a1a0a" />
-              <ellipse cx="72" cy="28" rx="10" ry="14" fill="#2a1a0a" />
-              {/* Face features */}
-              <ellipse cx="42" cy="33" rx="3" ry="4" fill="#1a0a00" />
-              <ellipse cx="58" cy="33" rx="3" ry="4" fill="#1a0a00" />
-              <path d="M 42 44 Q 50 50 58 44" stroke="#c08060" strokeWidth="1.5" fill="none" strokeLinecap="round" />
-              <ellipse cx="50" cy="40" rx="3" ry="2" fill="#c8a090" />
-              {/* Neck */}
-              <rect x="44" y="52" width="12" height="12" rx="2" fill="#e8c9a0" />
-              {/* Shirt (blue like in real card) */}
-              <path d="M 18 110 Q 20 68 44 64 L 56 64 Q 80 68 82 110 Z" fill="#3a78b0" />
-              <path d="M 44 64 L 44 78 L 50 84 L 56 78 L 56 64" fill="#2a5890" />
-              {/* Collar */}
-              <path d="M 40 64 L 44 64 L 50 74 L 56 64 L 60 64 Q 52 80 50 84 Q 48 80 40 64Z" fill="#e8e8e8" opacity="0.7" />
-            </svg>
+            {userData.photo ? (
+              <img src={userData.photo} alt="identity" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+            ) : (
+              <svg viewBox="0 0 100 110" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+                <rect width="100" height="110" fill="#c8d8e8" />
+                {/* Head */}
+                <circle cx="50" cy="32" r="22" fill="#e8c9a0" />
+                {/* Hair */}
+                <ellipse cx="50" cy="14" rx="22" ry="12" fill="#2a1a0a" />
+                <ellipse cx="28" cy="28" rx="10" ry="14" fill="#2a1a0a" />
+                <ellipse cx="72" cy="28" rx="10" ry="14" fill="#2a1a0a" />
+                {/* Face features */}
+                <ellipse cx="42" cy="33" rx="3" ry="4" fill="#1a0a00" />
+                <ellipse cx="58" cy="33" rx="3" ry="4" fill="#1a0a00" />
+                <path d="M 42 44 Q 50 50 58 44" stroke="#c08060" strokeWidth="1.5" fill="none" strokeLinecap="round" />
+                <ellipse cx="50" cy="40" rx="3" ry="2" fill="#c8a090" />
+                {/* Neck */}
+                <rect x="44" y="52" width="12" height="12" rx="2" fill="#e8c9a0" />
+                {/* Shirt (blue like in real card) */}
+                <path d="M 18 110 Q 20 68 44 64 L 56 64 Q 80 68 82 110 Z" fill="#3a78b0" />
+                <path d="M 44 64 L 44 78 L 50 84 L 56 78 L 56 64" fill="#2a5890" />
+                {/* Collar */}
+                <path d="M 40 64 L 44 64 L 50 74 L 56 64 L 60 64 Q 52 80 50 84 Q 48 80 40 64Z" fill="#e8e8e8" opacity="0.7" />
+              </svg>
+            )}
           </div>
 
           {/* Details */}
@@ -223,13 +244,13 @@ export default function AadhaarCard({ userData }) {
               <span className="aadhaar-field-label">Mobile:</span>
               <span className="aadhaar-field-val">{userData.phone || 'XXXXXXXX'}</span>
             </div>
-            <div className="aadhaar-uid">{aadhaarNo}</div>
-            <div className="aadhaar-address-row">
-              <span className="aadhaar-field-label" style={{ marginRight: 4 }}>Addr:</span>
+            <div className="aadhaar-address-row" style={{ marginTop: 2, display: 'flex', gap: 4 }}>
+              <span className="aadhaar-field-label">Address:</span>
               <span className="aadhaar-field-val aadhaar-address-text">
                 {userData.address ? userData.address.substring(0, 55) + (userData.address.length > 55 ? '...' : '') : '—'}
               </span>
             </div>
+            <div className="aadhaar-uid" style={{ marginTop: 'auto', paddingTop: 2 }}>{aadhaarNo}</div>
           </div>
         </div>
 
@@ -239,33 +260,20 @@ export default function AadhaarCard({ userData }) {
         {/* Footer */}
         <div className="aadhaar-footer">
           <div className="aadhaar-footer-left">
-            {/* QR placeholder */}
+            {/* Real scannable QR Code with all user data */}
             <div className="aadhaar-qr">
-              <svg viewBox="0 0 60 60" width="60" height="60" xmlns="http://www.w3.org/2000/svg">
-                {/* Simplified QR visual */}
-                <rect width="60" height="60" fill="white" />
-                {/* Top-left finder */}
-                <rect x="4" y="4" width="18" height="18" rx="2" fill="none" stroke="#000" strokeWidth="2.5" />
-                <rect x="8" y="8" width="10" height="10" rx="1" fill="#000" />
-                {/* Top-right finder */}
-                <rect x="38" y="4" width="18" height="18" rx="2" fill="none" stroke="#000" strokeWidth="2.5" />
-                <rect x="42" y="8" width="10" height="10" rx="1" fill="#000" />
-                {/* Bottom-left finder */}
-                <rect x="4" y="38" width="18" height="18" rx="2" fill="none" stroke="#000" strokeWidth="2.5" />
-                <rect x="8" y="42" width="10" height="10" rx="1" fill="#000" />
-                {/* Random data modules */}
-                {[
-                  [28,4],[30,4],[32,4],[28,8],[32,8],[28,12],[30,12],
-                  [4,28],[8,28],[12,28],[4,30],[8,30],[4,32],
-                  [28,28],[32,28],[30,30],[28,32],[32,32],
-                  [36,28],[40,28],[44,28],[36,32],[40,32],
-                  [28,36],[30,36],[28,40],[32,40],[28,44],[32,44],
-                ].map(([x,y],i) => <rect key={i} x={x} y={y} width="3" height="3" fill="#000" />)}
-              </svg>
+              <QRCode
+                value={qrData}
+                size={60}
+                level="H"
+                style={{ height: "auto", maxWidth: "100%", width: "100%" }}
+                bgColor="#ffffff"
+                fgColor="#000000"
+              />
             </div>
           </div>
           <div className="aadhaar-footer-right">
-            <div className="aadhaar-my-aadhaar">MY AADHAAR</div>
+            <div className="aadhaar-my-aadhaar" style={{ fontSize: '13px' }}>MERA AADHAAR MERI PAHACHAN</div>
             <div className="aadhaar-website">www.uidai.gov.in</div>
           </div>
         </div>

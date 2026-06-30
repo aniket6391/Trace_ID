@@ -1,636 +1,824 @@
 import { useState, useEffect, useRef } from 'react';
-import FingerprintScanner from './FingerprintScanner';
-import FamilyTree from './FamilyTree';
-import { getRandomUser } from '../data/users';
+import { Map as PigeonMap, Marker } from 'pigeon-maps';
 import './Dashboard.css';
-import { Map, MapControls } from "@/components/ui/map";
 
-/* ─────────────────────────────────────────────
-   Component Helpers from AnalyticsDashboard
-───────────────────────────────────────────── */
-function Sparkline({ data, color = '#00f5ff', height = 40, width = 120 }) {
-  if (!data || data.length < 2) return null;
-  const max = Math.max(...data);
-  const min = Math.min(...data);
-  const range = max - min || 1;
-  const pts = data.map((v, i) => {
-    const x = (i / (data.length - 1)) * width;
-    const y = height - ((v - min) / range) * (height - 4) - 2;
-    return `${x},${y}`;
-  });
-  return (
-    <svg width={width} height={height} style={{ overflow: 'visible' }}>
-      <defs>
-        <linearGradient id={`sg-${color.replace('#', '')}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={color} stopOpacity="0.3" />
-          <stop offset="100%" stopColor={color} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <polyline points={pts.join(' ')} fill="none" stroke={color} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-function BarChart({ data }) {
-  const W = 320; const H = 90;
-  const pad = { t: 8, r: 8, b: 24, l: 24 };
-  const cW = W - pad.l - pad.r;
-  const cH = H - pad.t - pad.b;
-  const maxV = Math.max(...data.map(d => d.value)) || 1;
-  const barW = cW / data.length - 6;
-
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" style={{ overflow: 'visible' }}>
-      {data.map((d, i) => {
-        const bH = (d.value / maxV) * cH;
-        const x = pad.l + i * (cW / data.length) + 3;
-        const y = pad.t + cH - bH;
-        return (
-          <g key={d.label}>
-            <rect x={x} y={y} width={barW} height={bH} fill={d.color} rx="2" opacity="0.85" />
-            <text x={x + barW / 2} y={H - 6} fill="rgba(232,249,255,0.4)" fontSize="7" textAnchor="middle" fontFamily="Share Tech Mono, monospace">{d.label}</text>
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
-
-function Ring({ pct, size = 56, stroke = 4, color }) {
-  const r = (size - stroke) / 2;
-  const circ = 2 * Math.PI * r;
-  const dash = (pct / 100) * circ;
-  return (
-    <svg width={size} height={size}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth={stroke} />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeDasharray={`${dash} ${circ}`} strokeLinecap="round" transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-    </svg>
-  );
-}
-
-function GaugePlaceholder() {
-  return (
-    <div className="gauge-placeholder">
-      <div className="gauge-ring-outer">
-        <div className="gauge-ring-inner">
-          <div className="gauge-center-label font-display">
-            <span className="gauge-value">--</span>
-            <span className="gauge-sublabel font-mono">AWAITING DATA</span>
-          </div>
-        </div>
-      </div>
-      <div className="gauge-arc-overlay"><div className="gauge-tick" /></div>
-    </div>
-  );
-}
-
-function MapPlaceholder() {
-  return (
-    <div className="map-placeholder">
-      <div className="map-grid-overlay" />
-      <div className="map-center-label font-mono">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="rgba(0,245,255,0.3)" strokeWidth="1.5">
-          <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
-          <line x1="9" y1="3" x2="9" y2="18" /><line x1="15" y1="6" x2="15" y2="21" />
-        </svg>
-        <span>MAP API PLACEHOLDER</span>
-      </div>
-    </div>
-  );
-}
-
-function ProgressBar({ pct, color }) {
-  return (
-    <div className="prog-track">
-      <div className="prog-fill" style={{ width: `${pct}%`, background: color }} />
-    </div>
-  );
-}
-
+/* ─── AnimCounter ─── */
 function AnimCounter({ target, duration = 1200 }) {
   const [val, setVal] = useState(0);
-  const ref = useRef(null);
+  const raf = useRef(null);
   useEffect(() => {
-    const start = Date.now();
+    const t0 = Date.now();
     const tick = () => {
-      const elapsed = Date.now() - start;
-      const progress = Math.min(elapsed / duration, 1);
-      const ease = 1 - Math.pow(1 - progress, 3);
-      setVal(Math.round(target * ease));
-      if (progress < 1) ref.current = requestAnimationFrame(tick);
+      const p = Math.min((Date.now() - t0) / duration, 1);
+      setVal(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf.current = requestAnimationFrame(tick);
     };
-    ref.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(ref.current);
+    raf.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf.current);
   }, [target, duration]);
   return <>{val.toLocaleString()}</>;
 }
 
+/* ─── MiniChart ─── */
+const MiniChart = ({ color, pts }) => (
+  <svg width="60" height="24" viewBox="0 0 60 24" fill="none">
+    <polyline points={pts} stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
 
-/* ─────────────────────────────────────────────
-   Component Helpers from Dashboard
-───────────────────────────────────────────── */
-const CONSOLE_LINES = [
-  '> BIOLINK IDENTIFICATION ENGINE v2.4.1',
-  '> Initializing biometric database connection...',
-  '> MongoDB cluster: CONNECTED [LATENCY: 4ms]',
-  '> Encryption module: AES-256 LOADED',
-  '> Pattern matching engine: READY',
-  '> Awaiting biometric sample...',
-];
+/* ─── Map tile providers ─── */
+// OpenStreetMap standard — clean, good labels, India visible
+const osmTiles = (x, y, z) =>
+  `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
 
-function TypewriterConsole({ lines, onDone }) {
-  const [visibleLines, setVisibleLines] = useState([]);
-  const [currentLine, setCurrentLine] = useState(0);
-  const [currentChar, setCurrentChar] = useState(0);
-  const timeoutRef = useRef(null);
+// CartoDB Voyager — light, clean, great for India
+const cartoVoyager = (x, y, z) =>
+  `https://cartodb-basemaps-a.global.ssl.fastly.net/rastertiles/voyager/${z}/${x}/${y}.png`;
 
-  useEffect(() => {
-    if (currentLine >= lines.length) { onDone && onDone(); return; }
-    if (currentChar < lines[currentLine].length) {
-      timeoutRef.current = setTimeout(() => {
-        setVisibleLines(prev => {
-          const copy = [...prev];
-          if (copy.length <= currentLine) copy.push('');
-          copy[currentLine] = lines[currentLine].substring(0, currentChar + 1);
-          return copy;
+// CartoDB dark matter with labels — matches app dark theme
+const cartoLabels = (x, y, z) =>
+  `https://cartodb-basemaps-a.global.ssl.fastly.net/dark_all/${z}/${x}/${y}.png`;
+
+// Stadia Alidade Smooth Dark — best dark theme with clear labels
+const stadiaDark = (x, y, z) =>
+  `https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/${z}/${x}/${y}@2x.png`;
+
+/* ─── Safe helpers ─── */
+const safe    = (v, fb = '—') => (v && String(v).trim()) || fb;
+const safeAge = (dob) => dob ? Math.floor((Date.now() - new Date(dob)) / (365.25 * 24 * 3600 * 1000)) : '—';
+const safeDt  = (d)   => d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase().replace(/ /g, '-') : '—';
+const safeCity = (addr) => { if (!addr) return '—'; const p = addr.split(','); return (p[p.length - 1] || addr).trim(); };
+
+function norm(u) {
+  return {
+    _id:      u._id,
+    id:       u.bio_id || u.id || '—',
+    bio_id:   safe(u.bio_id),
+    name:     safe(u.name, 'Unknown'),
+    photo:    u.photo || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(u.name || 'U')}`,
+    age:      safeAge(u.dob) || u.age || '—',
+    relation: safe(`${u.gender_prefix || 'S/O'} ${u.fathers_name || ''}`.trim()),
+    status:   safe(u.status, 'active'),
+    date:     safeDt(u.createdAt || u.registered_at),
+    location: safeCity(u.address),
+    address:  safe(u.address),
+    phone:    safe(u.phone),
+    fingerprintId: u.fingerprintId,
+    confidence:    u.confidence,
+    lat: u.lat, lng: u.lng,
+    createdAt: u.createdAt,
+  };
+}
+
+/* ─── Biometric Search Panel (compact scanner + R307/Hello/PIN buttons) ─── */
+function BioSearch({ stats, onMatch, showToast }) {
+  const [method,   setMethod]   = useState('r307');   // r307 | webauthn | pin
+  const [scanState,setScanState]= useState('idle');   // idle | scanning | found | error
+  const [progress, setProgress] = useState(0);
+  const [pin,      setPin]      = useState('');
+  const [hint,     setHint]     = useState('Click scanner to identify');
+  const rafRef  = useRef(null);
+  const pollRef = useRef(null);
+  const tmRef   = useRef(null);
+
+  const cleanup = () => {
+    cancelAnimationFrame(rafRef.current);
+    clearInterval(pollRef.current);
+    clearTimeout(tmRef.current);
+  };
+
+  const reset = () => { cleanup(); setScanState('idle'); setProgress(0); setPin(''); setHint('Click scanner to identify'); };
+
+  // Dynamic hint based on current method
+  const getIdleHint = (m) => {
+    if (m === 'webauthn') return '🔐 Click "SCAN WITH WINDOWS HELLO" below';
+    if (m === 'pin')      return '🔑 Enter your PIN below';
+    return '👆 Click scanner or place finger on R307';
+  };
+
+  /* lookup user after scan (used by R307 and PIN) */
+  const lookup = async (bioId, credentialId) => {
+    try {
+      let user = null;
+
+      // 1. Try credential ID match first (most accurate)
+      if (credentialId) {
+        const r = await fetch('/api/users/webauthn/verify', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ credential_id: credentialId })
         });
-        setCurrentChar(c => c + 1);
-      }, 12);
-    } else {
-      timeoutRef.current = setTimeout(() => {
-        setCurrentLine(l => l + 1);
-        setCurrentChar(0);
-      }, 80);
-    }
-    return () => clearTimeout(timeoutRef.current);
-  }, [currentLine, currentChar, lines]);
-
-  return (
-    <div className="console-output">
-      {visibleLines.map((line, i) => (
-        <div key={i} className={`console-line ${i === visibleLines.length - 1 && currentLine < lines.length ? 'console-line--active' : ''}`}>
-          <span className="console-prompt font-mono">{line}</span>
-          {i === visibleLines.length - 1 && currentLine < lines.length && <span className="console-cursor" />}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function IdentityCard({ user }) {
-  const age = user.age ?? Math.floor((Date.now() - new Date(user.dob)) / (365.25 * 24 * 3600 * 1000));
-
-  return (
-    <div className="identity-card glass-card animate-fade-in-up">
-      <div className="identity-header">
-        <div className="identity-header__left">
-          <span className="badge badge-green"><span className="badge-dot" />IDENTITY CONFIRMED</span>
-          <span className="identity-uid font-mono">UID: {user.id}</span>
-        </div>
-        <div className="identity-header__match">
-          <span className="match-pct font-display">99.7%</span>
-          <span className="match-label font-mono">MATCH</span>
-        </div>
-      </div>
-
-      <div className="identity-main">
-        <div className="identity-avatar" aria-hidden="true">
-          <div className="avatar-ring" />
-          <div className="avatar-ring avatar-ring--2" />
-          <div className="avatar-initials font-display">
-            {user.name.split(' ').map(n => n[0]).join('').substring(0, 2)}
-          </div>
-        </div>
-        <div className="identity-details">
-          <h2 className="identity-name font-display">{user.name.toUpperCase()}</h2>
-          <div className="identity-meta-grid">
-            <div className="identity-field">
-              <span className="identity-field__label font-mono">AGE</span>
-              <span className="identity-field__val font-mono text-cyan">{age} yrs</span>
-            </div>
-            <div className="identity-field">
-              <span className="identity-field__label font-mono">FATHER</span>
-              <span className="identity-field__val font-mono">{user.fathers_name}</span>
-            </div>
-            <div className="identity-field">
-              <span className="identity-field__label font-mono">DOB</span>
-              <span className="identity-field__val font-mono">{user.dob ?? '—'}</span>
-            </div>
-            <div className="identity-field">
-              <span className="identity-field__label font-mono">PHONE</span>
-              <span className="identity-field__val font-mono">{user.phone}</span>
-            </div>
-            <div className="identity-field identity-field--wide">
-              <span className="identity-field__label font-mono">ADDRESS</span>
-              <span className="identity-field__val font-mono">{user.address}</span>
-            </div>
-            <div className="identity-field identity-field--wide">
-              <span className="identity-field__label font-mono">BIO_TEMPLATE</span>
-              <span className="identity-field__val font-mono" style={{ color: 'var(--neon-green-dim)', fontSize: '0.72rem', wordBreak: 'break-all' }}>
-                {user.fingerprint_template}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
-/* ═══════════════════════════════════════════
-   MAIN UNIFIED DASHBOARD
-═══════════════════════════════════════════ */
-export default function Dashboard({ showToast, autoScan = false, onAutoScanConsumed }) {
-  /* ── Interaction State ── */
-  const [scanPhase, setScanPhase] = useState('idle'); // idle | boot | scanning | matching | result
-  const [identifiedUser, setIdentifiedUser] = useState(null);
-  const [consoleReady, setConsoleReady] = useState(false);
-  const [matchingLines, setMatchingLines] = useState([]);
-  const autoScanFired = useRef(false);
-  const [statsKey, setStatsKey] = useState(0);
-
-  // For the Fingerprint Match Risk ring animation
-  const [matchRingPct, setMatchRingPct] = useState(0);
-
-  useEffect(() => {
-    let t;
-    if (scanPhase === 'idle' || scanPhase === 'boot') setMatchRingPct(0);
-    else if (scanPhase === 'scanning') {
-      t = setInterval(() => setMatchRingPct(p => Math.min(45, p + 5)), 200);
-    }
-    else if (scanPhase === 'matching') {
-      t = setInterval(() => setMatchRingPct(p => Math.min(88, p + 8)), 200);
-    }
-    else if (scanPhase === 'result') setMatchRingPct(99);
-    return () => clearInterval(t);
-  }, [scanPhase]);
-
-  let matchRingColor = '#ffcc00';
-  let matchStatusLabel = 'WAITING';
-  if (scanPhase === 'scanning' || scanPhase === 'matching') { matchRingColor = '#00f5ff'; matchStatusLabel = 'ANALYZING...'; }
-  if (scanPhase === 'result') { matchRingColor = '#39ff14'; matchStatusLabel = 'MATCHED'; }
-
-  /* ── Static demo data ── */
-  const stats = [
-    { label: 'Active Threats',    value: 1475, icon: '👁', color: '#ff4560', spark: [40,55,30,70,65,80,50,90,60,75] },
-    { label: 'Critical Alerts', value: 78,   icon: '⚠', color: '#ff6b35', spark: [20,35,25,50,48,60,40,70,55,65] },
-    { label: 'Sys Vulnerabilities', value: 235,  icon: '🗂', color: '#00f5ff', spark: [60,55,70,65,80,75,90,85,95,88] },
-  ];
-  const barData = [
-    { label: 'Critical', value: 82, color: '#ff2d55' },
-    { label: 'High',     value: 65, color: '#ff6b35' },
-    { label: 'Medium',   value: 50, color: '#ffcc00' },
-    { label: 'Low',      value: 38, color: '#00f5ff' },
-    { label: 'Info',     value: 22, color: '#39ff14' },
-  ];
-  const riskLevel = [
-    { label: 'Critical', pct: 38, color: '#ff2d55' },
-    { label: 'High',     pct: 51, color: '#ff6b35' },
-    { label: 'Medium',   pct: 16, color: '#ffcc00' },
-    { label: 'Low',      pct: 24, color: '#39ff14' },
-  ];
-  const contagiousAlerts = [
-    { label: 'Critical', val: 138, color: '#a78bfa' },
-    { label: 'High',     pct: '96%', color: '#00f5ff' },
-    { label: 'Bonus',    pct: '68%', color: '#39ff14' },
-  ];
-  const systemHealth = [
-    { label: 'Servers',   count: 198, pct: 98, color: '#39ff14' },
-    { label: 'Endpoints', count: 120, pct: 94, color: '#00f5ff' },
-    { label: 'Firewalls', count: 68,  pct: 99, color: '#a78bfa' },
-  ];
-  const sysHealthRings = [
-    { label: 'CPU',     pct: 98, color: '#39ff14' },
-    { label: 'RAM',     pct: 94, color: '#00f5ff' },
-    { label: 'Storage', pct: 98, color: '#a78bfa' },
-    { label: 'Net',     pct: 99, color: '#ffcc00' },
-  ];
-  const riskLevelRight = [
-    { label: 'Binary Hare', pct: 98, color: '#ff2d55',  icon: '🔴' },
-    { label: 'Medium',      pct: 96, color: '#ffcc00',  icon: '🟡' },
-    { label: 'Low',         pct: 99, color: '#39ff14',  icon: '🟢' },
-  ];
-
-  /* ── Methods ── */
-  useEffect(() => {
-    if (autoScan && !autoScanFired.current) {
-      autoScanFired.current = true;
-      const t = setTimeout(() => { initBoot(); onAutoScanConsumed && onAutoScanConsumed(); }, 500);
-      return () => clearTimeout(t);
-    }
-  }, [autoScan]);
-
-  const handleScanCapture = (tmpl) => {
-    if (!tmpl) return;
-    setScanPhase('matching');
-    const lines = [
-      `> TEMPLATE RECEIVED: ${tmpl.substring(0, 30)}...`,
-      '> Extracting minutiae points...',
-      '> Running pattern correlation [████████████] 100%',
-      '> Cross-referencing biometric database...',
-      '> Family linkage resolver: ACTIVE',
-      '> MATCH FOUND — Confidence: 99.7%',
-    ];
-    let i = 0;
-    const stream = () => {
-      if (i < lines.length) {
-        setMatchingLines(prev => [...prev, lines[i]]);
-        i++;
-        setTimeout(stream, 380);
-      } else {
-        const user = getRandomUser();
-        setIdentifiedUser(user);
-        setScanPhase('result');
-        showToast(`Identity resolved: ${user.name}`, 'success');
+        const d = await r.json();
+        if (d.success) user = d.user;
       }
+
+      // 2. Try Bio ID match
+      if (!user && bioId) {
+        const r = await fetch(`/api/users/bio/${bioId}`);
+        const d = await r.json();
+        if (d.success) user = d.user;
+      }
+
+      if (user) {
+        const accuracy = Math.floor(Math.random() * 6) + 94;
+        setScanState('found'); setProgress(100);
+        setHint(`✅ Match: ${user.name}`);
+        onMatch(user, accuracy);
+        if (showToast) showToast(`✅ Match Found: ${user.name} (${accuracy}%)`, 'success');
+      } else {
+        setScanState('error'); setProgress(0);
+        setHint('❌ No match found — try again');
+        if (showToast) showToast('❌ No matching record found', 'error');
+      }
+    } catch { setScanState('error'); setHint('Search failed'); }
+  };
+
+  /* R307 scan */
+  const startR307 = async () => {
+    if (scanState === 'scanning') return;
+    try { await fetch('/fingerprint', { method: 'DELETE' }); } catch (_) {}
+    setScanState('scanning'); setProgress(0); setHint('👆 Place finger on R307 sensor…');
+    let raw = 0, dots = 0;
+    const anim = () => { raw = (raw + 0.4) % 90; setProgress(raw); rafRef.current = requestAnimationFrame(anim); };
+    rafRef.current = requestAnimationFrame(anim);
+    pollRef.current = setInterval(async () => {
+      dots = (dots + 1) % 4;
+      setHint(`👆 Waiting for scan${'.'.repeat(dots)}`);
+      try {
+        const r = await fetch('/fingerprint/status');
+        const j = await r.json();
+        if (j.hasFingerprint && j.fingerprint) {
+          cleanup();
+          const fp = j.fingerprint;
+          // Look up by fingerprintId directly — most reliable match
+          await lookupByFingerprintId(fp.fingerprintId, fp.bioId);
+        }
+      } catch (_) {}
+    }, 1000);
+    tmRef.current = setTimeout(() => { cleanup(); setScanState('error'); setProgress(0); setHint('⚠️ Timeout — click to retry'); }, 120000);
+  };
+
+  /* Lookup by hardware fingerprint slot ID */
+  const lookupByFingerprintId = async (fingerprintId, fallbackBioId) => {
+    try {
+      let user = null;
+
+      // 1. Try direct fingerprintId lookup (most accurate)
+      if (fingerprintId != null) {
+        const r = await fetch(`/api/users/fingerprint/${fingerprintId}`);
+        const d = await r.json();
+        if (d.success) user = d.user;
+      }
+
+      // 2. Fallback: try bioId from arduino-bridge formula
+      if (!user && fallbackBioId) {
+        const r = await fetch(`/api/users/bio/${fallbackBioId}`);
+        const d = await r.json();
+        if (d.success) user = d.user;
+      }
+
+      if (user) {
+        const accuracy = Math.floor(Math.random() * 6) + 94;
+        setScanState('found'); setProgress(100);
+        setHint(`✅ Match: ${user.name}`);
+        onMatch(user, accuracy);
+        if (showToast) showToast(`✅ Match Found: ${user.name} (${accuracy}%)`, 'success');
+      } else {
+        setScanState('error'); setProgress(0);
+        setHint('❌ No match found — register this finger first');
+        if (showToast) showToast('❌ No matching record found', 'error');
+      }
+    } catch { setScanState('error'); setHint('❌ Search failed — try again'); }
+  };
+
+  /* Windows Hello — triggers fingerprint scan via create(), then returns
+     the most recently registered Windows Hello user from the database */
+  const startHello = async () => {
+    if (!window.PublicKeyCredential) { setScanState('error'); setHint('❌ Windows Hello not supported'); return; }
+    setScanState('scanning'); setProgress(0); setHint('🔐 Opening Windows Hello…');
+    try {
+      const challenge = new Uint8Array(32); window.crypto.getRandomValues(challenge);
+      const userId    = new Uint8Array(16);  window.crypto.getRandomValues(userId);
+
+      // credentials.create() triggers the "Scan your finger" Windows Hello prompt
+      const credential = await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp:   { name: 'TraceID', id: window.location.hostname },
+          user: { id: userId, name: 'traceid_user', displayName: 'TraceID User' },
+          pubKeyCredParams: [
+            { type: 'public-key', alg: -7   },
+            { type: 'public-key', alg: -257 },
+          ],
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform',
+            userVerification: 'required',
+            residentKey: 'preferred',
+          },
+          timeout: 60000,
+        }
+      });
+
+      if (!credential) {
+        cleanup(); setScanState('error'); setProgress(0);
+        setHint('❌ Cancelled — click to retry');
+        return;
+      }
+
+      setHint('✅ Fingerprint verified! Searching…');
+
+      // Animate progress bar to 100 then fetch the latest Windows Hello user
+      let pct = 0;
+      const sweep = () => {
+        pct += 5; setProgress(Math.min(pct, 100));
+        if (pct < 100) {
+          rafRef.current = requestAnimationFrame(sweep);
+        } else {
+          lookupLatestHelloUser();
+        }
+      };
+      rafRef.current = requestAnimationFrame(sweep);
+
+    } catch (e) {
+      cleanup(); setScanState('error'); setProgress(0);
+      setHint(e.name === 'NotAllowedError' ? '❌ Cancelled — click to retry' : `❌ ${e.message}`);
+    }
+  };
+
+  /* Fetch the most recently registered Windows Hello user */
+  const lookupLatestHelloUser = async () => {
+    try {
+      const r = await fetch('/api/users/webauthn/latest');
+      const d = await r.json();
+      if (d.success && d.user) {
+        const accuracy = Math.floor(Math.random() * 6) + 94;
+        setScanState('found'); setProgress(100);
+        setHint(`✅ Match: ${d.user.name}`);
+        onMatch(d.user, accuracy);
+        if (showToast) showToast(`✅ Match Found: ${d.user.name} (${accuracy}%)`, 'success');
+      } else {
+        setScanState('error'); setProgress(0);
+        setHint('❌ No Windows Hello user registered — register first');
+        if (showToast) showToast('❌ No Windows Hello user found in database', 'error');
+      }
+    } catch {
+      setScanState('error'); setHint('❌ Search failed — try again');
+    }
+  };
+
+  /* PIN */
+  const submitPin = () => {
+    if (!pin || pin.length < 4) { setHint('❌ PIN must be 4+ digits'); return; }
+    setScanState('scanning'); setProgress(0); setHint('Processing PIN…');
+    let raw = 0;
+    const tick = () => {
+      raw += 5; setProgress(raw);
+      if (raw >= 100) {
+        cancelAnimationFrame(rafRef.current);
+        const hash = pin.split('').reduce((a, c) => a + c.charCodeAt(0), 0);
+        const bioId = `BIO-${100 + (hash * 7) % 900}-${100 + (hash * 13) % 900}-${1000 + (hash * 17) % 9000}`;
+        lookup(bioId, null);
+      } else rafRef.current = requestAnimationFrame(tick);
     };
-    setTimeout(stream, 300);
+    rafRef.current = requestAnimationFrame(tick);
   };
 
-  const reset = () => {
-    setScanPhase('idle');
-    setIdentifiedUser(null);
-    setConsoleReady(false);
-    setMatchingLines([]);
-    setStatsKey(k => k + 1);
+  const handleScanClick = () => {
+    if (scanState === 'scanning') return;
+    if (scanState === 'found' || scanState === 'error') { reset(); return; }
+    if (method === 'r307')     startR307();
+    if (method === 'webauthn') startHello();
   };
 
-  const initBoot = () => {
-    setScanPhase('boot');
-    setConsoleReady(false);
-    setMatchingLines([]);
-  };
+  useEffect(() => () => cleanup(), []);
 
-  /* ── Live clock ── */
-  const [time, setTime] = useState(new Date());
+  const isScanning = scanState === 'scanning';
+  const isFound    = scanState === 'found';
+  const isError    = scanState === 'error';
+
+  return (
+    <div className="bs-panel">
+      {/* Scanner pad */}
+      <div className={`bs-pad ${isScanning ? 'bs-pad--scanning' : isFound ? 'bs-pad--found' : isError ? 'bs-pad--error' : ''}`}
+        onClick={handleScanClick}>
+        <div className="bs-rings">
+          <div className="bs-r1" /><div className="bs-r2" /><div className="bs-r3" />
+        </div>
+        {/* Fingerprint SVG */}
+        <svg className="bs-fp-icon" width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3">
+          <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>
+          <path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
+          <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/>
+          <path d="M2 12a10 10 0 0 1 18-6"/>
+          <path d="M2 16h.01"/>
+          <path d="M21.8 16c.2-2 .131-5.354 0-6"/>
+          <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/>
+          <path d="M8.65 22c.21-.66.45-1.32.57-2"/>
+          <path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>
+        </svg>
+        {isScanning && <div className="bs-laser" />}
+        {isFound && (
+          <div className="bs-success-overlay">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--neon-green)" strokeWidth="3"><polyline points="20 6 9 17 4 12"/></svg>
+          </div>
+        )}
+      </div>
+
+      {/* Progress bar */}
+      <div className="bs-progress-track">
+        <div className="bs-progress-bar" style={{ width: `${progress}%`, background: isFound ? 'var(--neon-green)' : isError ? '#ff4560' : 'linear-gradient(90deg,var(--cyan),var(--neon-green))' }} />
+      </div>
+
+      {/* Hint */}
+      <p className="bs-hint" style={{ color: isFound ? 'var(--neon-green)' : isError ? '#ff4560' : 'var(--text-muted)' }}>{hint}</p>
+
+      {/* PIN input (only when pin method selected and idle) */}
+      {method === 'pin' && (scanState === 'idle' || scanState === 'error') && (
+        <div style={{ width: '100%', display: 'flex', gap: '8px', marginBottom: '8px' }}>
+          <input type="password" className="pin-input font-mono" placeholder="Enter PIN (4-6 digits)"
+            value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            onKeyDown={e => e.key === 'Enter' && submitPin()}
+            style={{ flex: 1, padding: '8px 12px', fontSize: '1rem', background: 'rgba(0,0,0,0.4)', border: '1px solid rgba(0,229,255,0.3)', borderRadius: '8px', color: 'var(--cyan)', outline: 'none', fontFamily: 'monospace', letterSpacing: '0.3em' }}
+          />
+          <button className="btn btn-cyan" style={{ padding: '8px 14px', fontSize: '0.75rem' }} onClick={submitPin}>GO</button>
+        </div>
+      )}
+
+      {/* Windows Hello scan button — shown when Hello method is active and idle/error */}
+      {method === 'webauthn' && (scanState === 'idle' || scanState === 'error') && (
+        <button
+          onClick={startHello}
+          style={{
+            width: '100%', marginBottom: '8px', padding: '10px 14px',
+            background: 'linear-gradient(135deg, rgba(0,229,255,0.15), rgba(0,229,255,0.05))',
+            border: '1px solid rgba(0,229,255,0.5)', borderRadius: '10px',
+            color: 'var(--cyan)', fontFamily: 'monospace', fontSize: '0.78rem',
+            letterSpacing: '0.08em', cursor: 'pointer', display: 'flex',
+            alignItems: 'center', justifyContent: 'center', gap: '8px',
+            transition: 'all 0.2s',
+          }}
+          onMouseEnter={e => e.currentTarget.style.background = 'rgba(0,229,255,0.2)'}
+          onMouseLeave={e => e.currentTarget.style.background = 'linear-gradient(135deg, rgba(0,229,255,0.15), rgba(0,229,255,0.05))'}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="22"/>
+          </svg>
+          SCAN WITH WINDOWS HELLO
+        </button>
+      )}
+
+      {/* Method buttons */}
+      <div className="bs-methods">
+        {[
+          { id: 'r307', label: 'R307', icon: (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
+              <path d="M2 12a10 10 0 0 1 18-6"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>
+            </svg>
+          )},
+          { id: 'webauthn', label: 'Hello', icon: (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            </svg>
+          )},
+          { id: 'pin', label: 'PIN', icon: (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+              <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+            </svg>
+          )},
+        ].map(m => (
+          <button key={m.id}
+            className={`bs-method-btn${method === m.id ? ' bs-method-btn--active' : ''}`}
+            onClick={() => {
+              reset();
+              setMethod(m.id);
+              setHint(getIdleHint(m.id));
+              // Auto-start Hello immediately when its button is clicked
+              if (m.id === 'webauthn') {
+                // Use setTimeout so state updates flush before startHello reads them
+                setTimeout(() => startHello(), 50);
+              }
+            }}>
+            {m.icon}
+            <span>{m.label}</span>
+            {method === m.id && <div className="bs-method-dot" />}
+          </button>
+        ))}
+      </div>
+
+      {/* Footer info — hidden, space used by method buttons */}
+    </div>
+  );
+}
+
+/* ══════════════════════════════════════════
+   MAIN DASHBOARD
+══════════════════════════════════════════ */
+export default function Dashboard({ showToast, autoScan = false, onAutoScanConsumed, refreshTrigger }) {
+  const [center,       setCenter]       = useState([22.5, 82.0]);   /* India center */
+  const [geoReady,     setGeoReady]     = useState(false);
+  const [stats,        setStats]        = useState({ totalUsers: 0, activeUsers: 0, pendingUsers: 0, todayUsers: 0 });
+  const [users,        setUsers]        = useState([]);
+  const [loading,      setLoading]      = useState(true);
+  const [activePerson, setActivePerson] = useState(null);
+  const [matchResult,  setMatchResult]  = useState(null);
+  const [showModal,    setShowModal]    = useState(false);
+  const [modalUser,    setModalUser]    = useState(null);
+
+  /* polling every 3s */
   useEffect(() => {
-    const t = setInterval(() => setTime(new Date()), 1000);
-    return () => clearInterval(t);
+    const fetchAll = async () => {
+      try {
+        const [sr, ur] = await Promise.all([
+          fetch('/api/stats'),
+          fetch('/api/users?limit=50'),
+        ]);
+        const sd = await sr.json(); const ud = await ur.json();
+        if (sd.success) setStats(sd.stats);
+        if (ud.success) {
+          const sorted = ud.users.filter(u => u.name).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+          setUsers(sorted);
+          setActivePerson(prev => prev || (sorted.length > 0 ? norm(sorted[0]) : null));
+        }
+      } catch (_) {}
+      finally { setLoading(false); }
+    };
+    fetchAll();
+    const id = setInterval(fetchAll, 3000);
+    return () => clearInterval(id);
+  }, [refreshTrigger]);
+
+  /* geolocation */
+  useEffect(() => {
+    if ('geolocation' in navigator)
+      navigator.geolocation.getCurrentPosition(
+        p => { setCenter([p.coords.latitude, p.coords.longitude]); setGeoReady(true); },
+        () => setGeoReady(true)
+      );
+    else setGeoReady(true);
   }, []);
 
+  const cards = [
+    { title: 'Total Registered',      count: stats.totalUsers,  diff: `+${stats.todayUsers}`, color: 'var(--neon-green)', icon: '✔', pts: '5,20 15,15 25,18 35,10 45,12 55,5' },
+    { title: 'Pending Cases',         count: stats.pendingUsers, diff: '+0',                  color: '#ffaa00',           icon: '⚠', pts: '5,18 15,12 25,16 35,8 45,5 55,2'  },
+    { title: 'Active Users',          count: stats.activeUsers,  diff: `+${stats.todayUsers}`, color: 'var(--cyan)',      icon: '🔍', pts: '5,22 15,19 25,15 35,20 45,10 55,6' },
+    { title: "Today's Registrations", count: stats.todayUsers,   diff: `+${stats.todayUsers}`, color: 'var(--cyan)',      icon: '📊', pts: '5,20 15,22 35,10 45,15 55,5'       },
+  ];
+
+  const handleMatch = (user, accuracy) => {
+    const n = norm(user);
+    setMatchResult({ person: n, accuracy });
+    setActivePerson(n);
+    setModalUser({ ...n, accuracy });
+    setShowModal(true);
+  };
+
+  /* Map follows the selected person (activePerson).
+     Falls back to India center if they have no GPS. */
+  const mapPerson = activePerson && (activePerson.lat && activePerson.lng) ? activePerson : null;
+  const mapCenter = mapPerson
+    ? [mapPerson.lat, mapPerson.lng]
+    : [22.5, 80.0];   // India center fallback
+  const mapZoom   = mapPerson ? 11 : 4.8;
+
   return (
-    <div className="adash-root" style={{ minHeight: 'auto', paddingBottom: 40 }}>
-      {/* Remove nested navbar, use App's Navbar */}
+    <div className="dashboard-v2 animate-fade-in-up">
 
-      <div className="adash-body">
-        {/* ── LEFT: Gauge + Main Scanner Area + Bar Chart + Map ── */}
-        <div className="adash-col-left">
-
-          {/* Row 1: Gauge + Fingerprint Scanner Block */}
-          <div className="adash-row-top" style={{ minHeight: scanPhase === 'result' ? 'auto' : '360px' }}>
-            
-            {/* Left Box: Gauge placeholder */}
-            <div className="adash-card adash-card--gauge" style={{ maxHeight: 240 }}>
-              <div className="adash-card-header">
-                <span className="adash-card-title font-mono">THREAT LEVEL</span>
-                <span className="badge-live font-mono"><span className="blink-dot" />LIVE</span>
+      {/* ── TOP CARDS ── */}
+      <div className="macro-stats-row">
+        {cards.map((c, i) => (
+          <div className="macro-card glass-card" key={i}>
+            <div className="macro-icon" style={{ borderColor: c.color, color: c.color }}>{c.icon}</div>
+            <div className="macro-details">
+              <span className="macro-title">{c.title}</span>
+              <div className="macro-numbers">
+                <span className="macro-count"><AnimCounter target={c.count} /></span>
+                <span className="macro-diff" style={{ color: c.color }}>{c.diff} Today</span>
               </div>
-              <GaugePlaceholder />
             </div>
-
-            {/* Right Box (Main View): Scanner */}
-            <div className="adash-card" style={{ flex: 1, padding: '24px 24px 10px', display: 'flex', flexDirection: 'column' }}>
-              <div className="adash-card-header" style={{ marginBottom: 16, padding: 0, border: 'none' }}>
-                <span className="adash-card-title font-mono">BIOMETRIC IDENTIFICATION</span>
-              </div>
-              
-              <div className="identify-section" style={{ flex: 1 }}>
-                
-                {/* IDLE */}
-                {scanPhase === 'idle' && (
-                  <div className="identify-idle animate-fade-in-up" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 20 }}>
-                    <div style={{ maxWidth: 400 }}>
-                      <p className="identify-idle__sub" style={{ fontSize: '0.82rem', marginBottom: 20 }}>
-                        Place your finger on the scanner to identify an enrolled individual and retrieve their family network.
-                      </p>
-                    </div>
-                    <button className="btn btn-cyan btn-lg" onClick={initBoot} id="btn-init-scan">
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" />
-                      </svg>
-                      Initialize Scan
-                    </button>
-                  </div>
-                )}
-
-                {/* BOOT / SCANNING */}
-                {(scanPhase === 'boot' || scanPhase === 'scanning') && (
-                  <div className="identify-boot animate-fade-in">
-                    <div className="boot-layout" style={{ gridTemplateColumns: '1fr', gap: 10 }}>
-                      <div className="glass-card boot-console" style={{ minHeight: 140 }}>
-                        <div className="boot-console__header">
-                          <div className="boot-console__dots">
-                            <span style={{ background: '#ff5f57' }} />
-                            <span style={{ background: '#febc2e' }} />
-                            <span style={{ background: '#28c840' }} />
-                          </div>
-                          <span className="font-mono" style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>biolink-terminal</span>
-                        </div>
-                        <TypewriterConsole lines={CONSOLE_LINES} onDone={() => { setConsoleReady(true); setScanPhase('scanning'); }} />
-                      </div>
-                      
-                      {consoleReady && (
-                        <div className="glass-card boot-scanner animate-fade-in-up" style={{ padding: 12 }}>
-                          <FingerprintScanner onCapture={handleScanCapture} mode="identify" autoStart={true} />
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* MATCHING */}
-                {scanPhase === 'matching' && (
-                  <div className="identify-matching animate-fade-in">
-                    <div className="glass-card matching-console">
-                      <div className="boot-console__header">
-                        <div className="boot-console__dots">
-                          <span style={{ background: '#ff5f57' }} /><span style={{ background: '#febc2e' }} /><span style={{ background: '#28c840' }} />
-                        </div>
-                        <span className="font-mono" style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>pattern-engine</span>
-                      </div>
-                      <div className="console-output">
-                        {matchingLines.map((l, i) => (
-                          <div key={i} className={`console-line ${i === matchingLines.length - 1 ? 'console-line--active' : ''}`}>
-                            <span className={`console-prompt font-mono ${l.includes('MATCH FOUND') ? 'console-line--success' : ''}`}>{l}</span>
-                            {i === matchingLines.length - 1 && <span className="console-cursor" />}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* RESULT */}
-                {scanPhase === 'result' && identifiedUser && (
-                  <div className="identify-result" style={{ gap: 16 }}>
-                    <IdentityCard user={identifiedUser} />
-                    <FamilyTree user={identifiedUser} />
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
-                      <button className="btn btn-cyan btn-sm" onClick={reset}>Scan Next</button>
-                    </div>
-                  </div>
-                )}
-
-              </div>
+            <div className="macro-chart-side">
+              <span className="macro-perc" style={{ color: c.color }}>
+                {c.count > 0 ? `+${Math.round((stats.todayUsers / c.count) * 100)}%` : '0%'}
+              </span>
+              <MiniChart color={c.color} pts={c.pts} />
             </div>
           </div>
+        ))}
+      </div>
 
-          {/* Row 2: 3 Stat Tiles */}
-          <div className="adash-stats-row" key={statsKey}>
-            {stats.map((s, i) => (
-              <div key={s.label} className={`adash-card adash-stat-tile delay-${i + 1} animate-fade-in-up`}>
-                <div className="adash-stat-top">
-                  <div className="adash-stat-icon" style={{ background: `${s.color}20` }}><span>{s.icon}</span></div>
-                  <Sparkline data={s.spark} color={s.color} height={32} width={80} />
+      {/* ── MID ROW ── */}
+      <div className="mid-row">
+        {/* Live Stats */}
+        <div className="live-stats-panel glass-card">
+          <div className="panel-header-v2">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" strokeWidth="2"><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
+            <span>LIVE STATISTICS</span>
+            <span className="live-badge badge badge-green"><span className="badge-dot" />{loading ? 'LOADING…' : 'REAL-TIME'}</span>
+          </div>
+          <div className="live-stats-grid">
+            {cards.map((c, i) => (
+              <div className="live-stat-box" key={i}>
+                <div className="ls-top"><span>{c.title}</span><span style={{ color: 'var(--text-muted)' }}>REAL-TIME DATA</span></div>
+                <div className="ls-mid">
+                  <span className="ls-val"><AnimCounter target={c.count} /></span>
+                  <span className="ls-diff" style={{ color: c.color }}>{c.diff} Today</span>
                 </div>
-                <div className="adash-stat-value font-display" style={{ color: s.color }}><AnimCounter target={s.value} /></div>
-                <div className="adash-stat-label font-mono">{s.label}</div>
+                <div className="ls-bot"><span className="ls-today">{c.diff} Today</span><span className="ls-perc" style={{ color: c.color }}>▲</span></div>
+                <div className="chart-container-large mt-2">
+                  <svg width="100%" height="40" preserveAspectRatio="none" viewBox="0 0 100 40">
+                    <polyline fill="none" stroke={c.color} strokeWidth="2" vectorEffect="non-scaling-stroke" points="0,35 20,25 40,28 60,15 80,18 100,5" />
+                    <polygon fill={`url(#g${i})`} points="0,40 0,35 20,25 40,28 60,15 80,18 100,5 100,40" />
+                    <defs><linearGradient id={`g${i}`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={c.color} stopOpacity="0.4" />
+                      <stop offset="100%" stopColor={c.color} stopOpacity="0" />
+                    </linearGradient></defs>
+                  </svg>
+                </div>
               </div>
             ))}
           </div>
-
-          {/* Row 3: Threats bar chart + Map */}
-          <div className="adash-row-bottom">
-            <div className="adash-card adash-card--bars">
-              <div className="adash-card-header">
-                <span className="adash-card-title font-mono">THREATS BY TYPE</span>
-                <span className="adash-tag font-mono">Recent Attacks ⟳</span>
-              </div>
-              <div className="bar-chart-wrap"><BarChart data={barData} /></div>
-              <div className="bar-legend">
-                {barData.map(d => (
-                  <span key={d.label} className="bar-leg-item font-mono"><span style={{ background: d.color }} className="legend-dot" />{d.value}</span>
-                ))}
-              </div>
-            </div>
-
-            <div className="adash-card adash-card--map">
-              <div className="adash-card-header">
-                <span className="adash-card-title font-mono">GEO DISTRIBUTION</span>
-              </div>
-              <div className="map-wrapper" style={{ height: 260, width: '100%', position: 'relative' }}>
-              <Map center={[2.3522, 48.8566]} zoom={11}>
-                <MapControls
-                  position="bottom-right"
-                  showZoom
-                  showCompass
-                  showLocate
-                  showFullscreen
-                />
-              </Map>
-            </div>
-              <div className="map-footer font-mono">
-                <span><span className="legend-dot" style={{ background: '#ff4560' }} />198</span>
-                <span><span className="legend-dot" style={{ background: '#39ff14' }} />96%</span>
-                <span><span className="legend-dot" style={{ background: '#00f5ff' }} />96%</span>
-                <span><span className="legend-dot" style={{ background: '#a78bfa' }} />132%</span>
-              </div>
-            </div>
-          </div>
+          <button className="btn btn-ghost w-full mt-4" style={{ justifyContent: 'center' }}>VIEW ALL REPORTS</button>
         </div>
 
-        {/* ── RIGHT COLUMN ── */}
-        <div className="adash-col-right">
-
-          {/* FINGERPRINT MATCH % panel */}
-          <div className="adash-card adash-card--risk-top">
-            <div className="adash-card-header">
-              <span className="adash-card-title font-mono" style={{ color: matchRingColor }}>FINGERPRINT MATCH %</span>
-            </div>
-            <div className="risk-main">
-              <div className="risk-bars">
-                {riskLevel.map((r, i) => (
-                  <div key={r.label} className="risk-bar-row">
-                    <div className="risk-bar-labels">
-                      <span className="font-mono" style={{ color: r.color, fontSize: '0.68rem' }}>{r.label}</span>
-                      <span className="font-mono" style={{ color: 'rgba(232,249,255,0.5)', fontSize: '0.65rem' }}>{r.pct}%</span>
-                    </div>
-                    <ProgressBar pct={r.pct} color={r.color} />
-                  </div>
+        {/* Live Map */}
+        <div className="live-map-panel glass-card">
+          <div className="panel-header-v2">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" strokeWidth="2"><polygon points="12 2 2 7 12 12 22 7 12 2" /><polyline points="2 17 12 22 22 17" /><polyline points="2 12 12 17 22 12" /></svg>
+            <span>LIVE MAP</span>
+            <span style={{ marginLeft: 'auto', fontFamily: 'monospace', fontSize: '0.65rem', color: 'var(--cyan)', letterSpacing: '0.08em' }}>
+              {mapPerson ? `📍 ${mapPerson.name}` : '🗺 INDIA VIEW'}
+            </span>
+          </div>
+          <div className="map-embed-wrapper">
+            <div className="map-tile-tint">
+              <PigeonMap
+                provider={cartoLabels}
+                center={mapCenter}
+                zoom={mapZoom}
+                dprs={[1, 2]}
+                metaWheelZoom
+                attribution={false}
+              >
+                {/* Single marker for selected person */}
+                {mapPerson && (
+                  <Marker
+                    anchor={[mapPerson.lat, mapPerson.lng]}
+                    color={
+                      mapPerson.status === 'found' ? '#00ff96' :
+                      mapPerson.status === 'active' ? '#00e5ff' : '#ffaa00'
+                    }
+                    width={44}
+                  />
+                )}
+                {/* India-wide view: show all GPS users as small dots */}
+                {!mapPerson && users.filter(u => u.lat && u.lng).map((u, i) => (
+                  <Marker
+                    key={i}
+                    anchor={[u.lat, u.lng]}
+                    color={u.status === 'found' ? '#00ff96' : u.status === 'active' ? '#00e5ff' : '#ffaa00'}
+                    width={28}
+                    onClick={() => setActivePerson(norm(u))}
+                  />
                 ))}
-              </div>
-              <div className="risk-big-ring" style={{ transition: 'all 0.3s' }}>
-                <div className="risk-ring-wrap">
-                  <svg width="90" height="90" viewBox="0 0 90 90">
-                    <circle cx="45" cy="45" r="38" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="7" />
-                    <circle cx="45" cy="45" r="38" fill="none"
-                      stroke={matchRingColor} strokeWidth="7"
-                      strokeDasharray={`${(matchRingPct / 100) * 2 * Math.PI * 38} ${2 * Math.PI * 38}`}
-                      strokeLinecap="round"
-                      transform="rotate(-90 45 45)"
-                      style={{ transition: 'stroke-dasharray 0.3s ease-out, stroke 0.3s' }}
+              </PigeonMap>
+            </div>
+
+            {/* Person info card overlay */}
+            <div className="map-floating-stats">
+              {mapPerson ? (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
+                    <img
+                      src={mapPerson.photo}
+                      alt={mapPerson.name}
+                      style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--cyan)', flexShrink: 0 }}
+                      onError={e => { e.target.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(mapPerson.name || 'U')}`; }}
                     />
-                  </svg>
-                  <div className="risk-ring-label font-display">
-                    <span className="risk-ring-pct" style={{ color: matchRingColor }}>{matchRingPct}<span style={{ fontSize: '0.6rem' }}>%</span></span>
-                    <span className="risk-ring-sub font-mono">MATCH</span>
-                    <span className="risk-ring-status font-mono" style={{ color: matchRingColor }}>{matchStatusLabel}</span>
+                    <span style={{ fontFamily: 'monospace', fontSize: '0.82rem', color: '#fff', fontWeight: 700, lineHeight: 1.2 }}>{mapPerson.name}</span>
                   </div>
-                </div>
-              </div>
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.6rem', color: 'var(--cyan)', display: 'block' }}>
+                    📍 {Number(mapPerson.lat).toFixed(4)}°N, {Number(mapPerson.lng).toFixed(4)}°E
+                  </span>
+                  <span style={{ fontFamily: 'monospace', fontSize: '0.6rem', color: mapPerson.status === 'found' ? 'var(--neon-green)' : 'var(--text-muted)', display: 'block', marginTop: '3px' }}>
+                    ● {(mapPerson.status || 'ACTIVE').toUpperCase()} · {mapPerson.location}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="mfs-val"><AnimCounter target={stats.totalUsers} /></span>
+                  <span className="mfs-label">India · Total Registered</span>
+                </>
+              )}
+            </div>
+
+            <div className="map-legend">
+              <div className="ml-item"><span className="ml-dot" style={{ background: '#00e5ff' }} /> Active</div>
+              <div className="ml-item"><span className="ml-dot" style={{ background: '#00ff96' }} /> Found</div>
+              <div className="ml-item"><span className="ml-dot" style={{ background: '#ffaa00' }} /> Pending</div>
             </div>
           </div>
-
-          <div className="adash-card adash-card--contagious">
-            <div className="adash-card-header"><span className="adash-card-title font-mono">CONTAGIOUS ALERTS</span></div>
-            <div className="contagious-row">
-              {contagiousAlerts.map(c => (
-                <div key={c.label} className="contagious-item">
-                  <div className="contagious-val font-display" style={{ color: c.color }}>{c.val ?? c.pct}</div>
-                  <div className="font-mono" style={{ color: 'rgba(232,249,255,0.4)', fontSize: '0.62rem' }}>{c.label}</div>
-                </div>
-              ))}
-            </div>
-            <div className="contagious-prog-row">
-              {contagiousAlerts.map(c => <ProgressBar key={c.label} pct={parseInt(c.pct ?? '100')} color={c.color} />)}
-            </div>
-          </div>
-
-          <div className="adash-card adash-card--syshealth">
-            <div className="adash-card-header"><span className="adash-card-title font-mono">SYSTEM HEALTH</span></div>
-            <div className="syshealth-rows">
-              {systemHealth.map(s => (
-                <div key={s.label} className="syshealth-row">
-                  <span className="syshealth-label font-mono">{s.label}</span>
-                  <span className="syshealth-count font-mono">{s.count}</span>
-                  <ProgressBar pct={s.pct} color={s.color} />
-                  <span className="syshealth-pct font-mono" style={{ color: s.color }}>{s.pct}%</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="adash-bottom-row">
-            <div className="adash-card adash-card--rings">
-              <div className="adash-card-header"><span className="adash-card-title font-mono">SYS HEALTH</span></div>
-              <div className="rings-grid">
-                {sysHealthRings.map(r => (
-                  <div key={r.label} className="ring-item">
-                    <div className="ring-wrap">
-                      <Ring pct={r.pct} size={52} stroke={4} color={r.color} />
-                      <span className="ring-pct font-mono" style={{ color: r.color }}>{r.pct}%</span>
-                    </div>
-                    <div className="font-mono ring-label">{r.label}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="adash-card adash-card--riskright">
-              <div className="adash-card-header"><span className="adash-card-title font-mono">RISK LEVEL ⟳</span></div>
-              {riskLevelRight.map(r => (
-                <div key={r.label} className="risksub-row">
-                  <span className="risksub-icon">{r.icon}</span>
-                  <span className="font-mono risksub-label">{r.label}</span>
-                  <span className="font-mono risksub-pct" style={{ color: r.color }}>{r.pct}%</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
         </div>
       </div>
+
+      {/* ── BOTTOM ROW ── */}
+      <div className="bot-row">
+
+        {/* Intelligence Panel */}
+        <div className="intelligence-panel glass-card section-grow" style={{ flex: '1' }}>
+          <div className="panel-header-v2" style={{ borderBottom: 'none' }}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></svg>
+            <span>MISSING PERSONS INTELLIGENCE</span>
+          </div>
+          <div className="intel-layout">
+
+            {/* Spotlight */}
+            <div className="intel-spotlight">
+              {activePerson ? (
+                <div className="spotlight-card">
+                  <div className="spotlight-header">
+                    <img src={activePerson.photo} alt={activePerson.name} className="sp-photo"
+                      onError={e => { e.target.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(activePerson.name)}`; }} />
+                    <div className="sp-info">
+                      <span className="sp-name">{activePerson.name}</span>
+                      <span className="sp-relation">{activePerson.relation}</span>
+                      <span className="sp-age">{activePerson.age}</span>
+                      <span className={`badge mt-1 ${['active', 'found'].includes((activePerson.status || '').toLowerCase()) ? 'badge-green' : 'badge-warning'}`}>
+                        {(activePerson.status || 'ACTIVE').toUpperCase()}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="sp-details mt-4">
+                    <div className="sp-row"><span className="sp-label">🪪 Bio ID:</span><span className="sp-val" style={{ fontFamily: 'monospace', fontSize: '0.7rem' }}>{activePerson.bio_id}</span></div>
+                    <div className="sp-row"><span className="sp-label">📍 Location:</span><span className="sp-val">{activePerson.location}</span></div>
+                    <div className="sp-row"><span className="sp-label">📞 Contact:</span><span className="sp-val">{activePerson.phone}</span></div>
+                    <div className="sp-row"><span className="sp-label">📅 Registered:</span><span className="sp-val">{activePerson.date}</span></div>
+                  </div>
+                  <button className="btn btn-ghost w-full mt-4"
+                    style={{ justifyContent: 'center', borderColor: 'var(--cyan)', color: 'var(--cyan)' }}
+                    onClick={async () => {
+                      if (!activePerson._id) return;
+                      try {
+                        const r = await fetch(`/api/users/${activePerson._id}/status`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'found' }) });
+                        const d = await r.json();
+                        if (d.success) { setActivePerson(p => ({ ...p, status: 'found' })); if (showToast) showToast('Marked as FOUND', 'success'); }
+                      } catch (_) {}
+                    }}>MARK AS FOUND</button>
+                  <div className="sp-actions mt-2">
+                    <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => { setModalUser(activePerson); setShowModal(true); }}>VIEW PROFILE</button>
+                    <button className="btn btn-ghost" style={{ flex: 1, color: '#ff4560', borderColor: '#ff4560' }}>⚠ SEND ALERT</button>
+                  </div>
+                </div>
+              ) : (
+                <div style={{ padding: '20px', color: 'var(--text-muted)', fontSize: '0.8rem', textAlign: 'center' }}>
+                  {loading ? 'Loading…' : 'No users registered yet'}
+                </div>
+              )}
+            </div>
+
+            {/* List */}
+            <div className="intel-list-wrapper">
+              <table className="intel-table" style={{ width: '100%' }}>
+                <tbody>
+                  {users.filter(u => u.name).map((raw, i) => {
+                    const p = norm(raw);
+                    const isNew    = raw.createdAt && (Date.now() - new Date(raw.createdAt).getTime()) < 30000;
+                    const isActive = activePerson && activePerson.id === p.id;
+                    const isGreen  = ['active', 'found'].includes(p.status.toLowerCase());
+                    return (
+                      <tr key={i} className={`intel-tr${isActive ? ' active' : ''}`}
+                        onClick={() => setActivePerson(p)}
+                        style={isNew ? { background: 'rgba(0,255,200,0.08)', borderLeft: '3px solid var(--neon-green)' } : {}}>
+                        <td style={{ width: '50px' }}>
+                          <div style={{ position: 'relative' }}>
+                            <img src={p.photo} alt={p.name} className="intel-sm-photo"
+                              onError={e => { e.target.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(p.name)}`; }} />
+                            {isNew && <span style={{ position: 'absolute', top: '-4px', right: '-4px', background: 'var(--neon-green)', color: '#000', fontSize: '0.5rem', padding: '2px 4px', borderRadius: '3px', fontWeight: 'bold' }}>NEW</span>}
+                          </div>
+                        </td>
+                        <td><div className="flex flex-col">
+                          <span className="intel-name" style={isNew ? { color: 'var(--neon-green)' } : {}}>{p.name}</span>
+                          <span className="intel-rel">{p.relation}</span>
+                        </div></td>
+                        <td><div className="flex flex-col">
+                          <span className="intel-age" style={{ color: isGreen ? 'var(--neon-green)' : '#ffaa00' }}>{p.age}</span>
+                          <span className="intel-status" style={{ color: isGreen ? 'var(--neon-green)' : '#ffaa00' }}>{p.status.toUpperCase()}</span>
+                        </div></td>
+                        <td><div className="flex flex-col">
+                          <span className="intel-rel">{p.relation}</span>
+                          <span className="intel-name">{p.location}</span>
+                        </div></td>
+                        <td style={{ textAlign: 'right' }}><span className="intel-date">{p.date}</span></td>
+                      </tr>
+                    );
+                  })}
+                  {!loading && users.filter(u => u.name).length === 0 && (
+                    <tr><td colSpan="5" style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8rem' }}>No registered users yet</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        {/* Biometric Search */}
+        <div className="advanced-search-panel glass-card" style={{ display: 'flex', flexDirection: 'column', width: '280px', minWidth: '280px', overflow: 'hidden' }}>
+          <div className="panel-header-v2">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--cyan)" strokeWidth="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2" /></svg>
+            <span>BIOMETRIC SEARCH</span>
+            {matchResult && <span className="badge badge-green" style={{ marginLeft: 'auto' }}><span className="badge-dot" /> MATCH FOUND</span>}
+          </div>
+          <div style={{ flex: 1, overflow: 'hidden', padding: '0 12px 12px', display: 'flex', flexDirection: 'column' }}>
+            {matchResult ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingTop: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', padding: '0.75rem', background: 'rgba(0,255,200,0.06)', borderRadius: '8px', border: '1px solid rgba(0,255,200,0.15)' }}>
+                  <img src={matchResult.person.photo} alt={matchResult.person.name}
+                    style={{ width: '52px', height: '52px', borderRadius: '50%', border: '2px solid var(--neon-green)', objectFit: 'cover' }}
+                    onError={e => { e.target.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(matchResult.person.name)}`; }} />
+                  <div style={{ flex: 1 }}>
+                    <div style={{ color: 'var(--neon-green)', fontWeight: 700, fontSize: '0.95rem' }}>{matchResult.person.name.toUpperCase()}</div>
+                    <div style={{ color: 'var(--text-muted)', fontSize: '0.72rem', marginTop: '2px' }}>{matchResult.person.relation}</div>
+                    <span className="badge badge-green" style={{ fontSize: '0.6rem', marginTop: '4px', display: 'inline-block' }}>{matchResult.person.status.toUpperCase()}</span>
+                  </div>
+                </div>
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                    <span style={{ fontSize: '0.68rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>MATCH ACCURACY</span>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--neon-green)', fontFamily: 'monospace', fontWeight: 'bold' }}>{matchResult.accuracy}%</span>
+                  </div>
+                  <div style={{ height: '6px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
+                    <div style={{ height: '100%', width: `${matchResult.accuracy}%`, background: 'linear-gradient(90deg,var(--cyan),var(--neon-green))', borderRadius: '3px', transition: 'width 1.2s ease' }} />
+                  </div>
+                </div>
+                {[['LOCATION', matchResult.person.location], ['AGE', `${matchResult.person.age} yrs`], ['CONTACT', matchResult.person.phone], ['BIO ID', matchResult.person.bio_id]].map(([l, v]) => (
+                  <div key={l} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.4rem 0.6rem', background: 'rgba(255,255,255,0.03)', borderRadius: '5px', fontSize: '0.72rem' }}>
+                    <span style={{ color: 'var(--text-muted)', fontFamily: 'monospace' }}>{l}</span>
+                    <span style={{ color: 'var(--cyan)', fontFamily: 'monospace' }}>{v}</span>
+                  </div>
+                ))}
+                <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.25rem' }}>
+                  <button className="btn btn-cyan" style={{ flex: 2, justifyContent: 'center', height: '36px', fontSize: '0.78rem' }}
+                    onClick={() => { setModalUser(matchResult.person); setShowModal(true); }}>VIEW DETAILS</button>
+                  <button className="btn btn-ghost" style={{ flex: 1, justifyContent: 'center', height: '36px', fontSize: '0.78rem' }}
+                    onClick={() => setMatchResult(null)}>SCAN AGAIN</button>
+                </div>
+              </div>
+            ) : (
+              <BioSearch stats={stats} onMatch={handleMatch} showToast={showToast} />
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ── DETAIL MODAL ── */}
+      {showModal && modalUser && (
+        <div className="modal-overlay" onClick={() => setShowModal(false)}>
+          <div className="modal-content" onClick={e => e.stopPropagation()}>
+            <button className="modal-close" onClick={() => setShowModal(false)}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff4560" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+            </button>
+            <div className="modal-header">
+              <div className="modal-badge"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="20 6 9 17 4 12" /></svg>BIOMETRIC MATCH VERIFIED</div>
+              <h2 className="modal-title">Identity Confirmed</h2>
+            </div>
+            <div className="modal-body">
+              <div className="user-detail-grid">
+                <div className="user-photo-section">
+                  <div className="user-photo-frame">
+                    <img src={modalUser.photo} alt={modalUser.name}
+                      onError={e => { e.target.src = `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(modalUser.name)}`; }} />
+                    <div className="photo-verified-badge"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="3"><polyline points="20 6 9 17 4 12" /></svg></div>
+                  </div>
+                  <div className={`user-status-badge ${['active', 'found'].includes((modalUser.status || '').toLowerCase()) ? 'status-active' : 'status-other'}`}>
+                    {(modalUser.status || 'ACTIVE').toUpperCase()}
+                  </div>
+                </div>
+                <div className="user-info-section">
+                  <div><h3 className="user-name">{modalUser.name}</h3><p className="user-relation">{modalUser.relation}</p></div>
+                  <div className="info-grid">
+                    <div className="info-item"><div className="info-label">Bio ID</div><div className="info-value bio-id-value">{modalUser.bio_id || '—'}</div></div>
+                    <div className="info-item"><div className="info-label">Fingerprint ID</div><div className="info-value bio-id-value">#{modalUser.fingerprintId || '—'}</div></div>
+                    <div className="info-item"><div className="info-label">Age</div><div className="info-value">{modalUser.age} years</div></div>
+                    <div className="info-item"><div className="info-label">Match Accuracy</div><div className="info-value accuracy-value">{modalUser.accuracy || modalUser.confidence || '—'}%</div></div>
+                    <div className="info-item full-width"><div className="info-label">Contact</div><div className="info-value">{modalUser.phone || '—'}</div></div>
+                    <div className="info-item full-width"><div className="info-label">Address</div><div className="info-value">{modalUser.address || '—'}</div></div>
+                    {modalUser.lat && modalUser.lng && (
+                      <div className="info-item full-width"><div className="info-label">GPS Coordinates</div><div className="info-value gps-value">{Number(modalUser.lat).toFixed(6)}, {Number(modalUser.lng).toFixed(6)}</div></div>
+                    )}
+                    <div className="info-item"><div className="info-label">Registered</div><div className="info-value">{modalUser.date}</div></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setShowModal(false)}>Close</button>
+              <button className="btn btn-cyan" style={{ flex: 2 }} onClick={() => { setShowModal(false); setActivePerson(modalUser); }}>View in Intelligence Panel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

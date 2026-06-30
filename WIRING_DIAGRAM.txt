@@ -1,0 +1,278 @@
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                    R307 FINGERPRINT SENSOR WIRING DIAGRAM                 ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                          FRONT VIEW                                     │
+└─────────────────────────────────────────────────────────────────────────┘
+
+                    ┌───────────────────────────┐
+                    │                           │
+                    │    R307 FINGERPRINT       │
+                    │        SENSOR             │
+                    │                           │
+                    │   ┌───────────────────┐   │
+                    │   │                   │   │
+                    │   │   OPTICAL GLASS   │   │
+                    │   │   (Place finger)  │   │
+                    │   │                   │   │
+                    │   └───────────────────┘   │
+                    │                           │
+                    │   LED: Blue/Red           │
+                    │                           │
+                    └───────────┬───────────────┘
+                                │
+                        ┌───────┴───────┐
+                        │  CABLE WITH   │
+                        │   4 WIRES     │
+                        └───────┬───────┘
+                                │
+                    ┌───────────┴───────────┐
+                    │                       │
+                ┌───┴───┐ ┌─────┐ ┌─────┐ ┌┴─────┐
+                │  RED  │ │BLACK│ │GREEN│ │WHITE │
+                │ (VCC) │ │(GND)│ │(TX) │ │(RX)  │
+                └───┬───┘ └──┬──┘ └──┬──┘ └──┬───┘
+                    │        │       │       │
+                    │        │       │       │
+                    ↓        ↓       ↓       ↓
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      ARDUINO UNO CONNECTIONS                            │
+└─────────────────────────────────────────────────────────────────────────┘
+
+                    ┌───────────────────────────┐
+                    │      ARDUINO UNO          │
+                    │                           │
+                    │  ┌─────────────────────┐  │
+                    │  │   ATmega328P        │  │
+                    │  │   Microcontroller   │  │
+                    │  └─────────────────────┘  │
+                    │                           │
+    RED  ───────────┤ 5V                        │
+                    │                           │
+    BLACK ──────────┤ GND                       │
+                    │                           │
+    GREEN ──────────┤ Pin 2 (Digital)           │
+                    │                           │
+    WHITE ──────────┤ Pin 3 (Digital)           │
+                    │                           │
+                    │                           │
+                    │ USB Port ─────────────────┤───► To Computer
+                    │                           │
+                    └───────────────────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      DETAILED WIRING TABLE                              │
+└─────────────────────────────────────────────────────────────────────────┘
+
+╔═══════════╦═══════════╦═══════════════╦═══════════════════════════════╗
+║ R307 Wire ║   Color   ║  Arduino Pin  ║         Function              ║
+╠═══════════╬═══════════╬═══════════════╬═══════════════════════════════╣
+║   VCC     ║    RED    ║      5V       ║  Power Supply (+5V DC)        ║
+╠═══════════╬═══════════╬═══════════════╬═══════════════════════════════╣
+║   GND     ║   BLACK   ║     GND       ║  Ground (0V)                  ║
+╠═══════════╬═══════════╬═══════════════╬═══════════════════════════════╣
+║    TX     ║   GREEN   ║   Pin 2 (RX)  ║  Transmit (Sensor → Arduino)  ║
+╠═══════════╬═══════════╬═══════════════╬═══════════════════════════════╣
+║    RX     ║   WHITE   ║   Pin 3 (TX)  ║  Receive (Arduino → Sensor)   ║
+╚═══════════╩═══════════╩═══════════════╩═══════════════════════════════╝
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      COMPLETE SYSTEM DIAGRAM                            │
+└─────────────────────────────────────────────────────────────────────────┘
+
+    ┌─────────────┐
+    │   COMPUTER  │
+    │             │
+    │  Node.js    │
+    │  Backend    │
+    └──────┬──────┘
+           │
+           │ USB Cable
+           │ (Serial Communication)
+           │ Baud: 9600
+           │
+    ┌──────┴──────┐
+    │  ARDUINO    │
+    │    UNO      │
+    │             │
+    │  Pin 2 ◄────┼──── GREEN (TX from R307)
+    │  Pin 3 ─────┼───► WHITE (RX to R307)
+    │  5V   ─────┼───► RED   (Power)
+    │  GND  ─────┼───► BLACK (Ground)
+    │             │
+    └─────────────┘
+           │
+           │ 4-Wire Cable
+           │ UART Serial
+           │ Baud: 57600
+           │
+    ┌──────┴──────┐
+    │    R307     │
+    │  FINGERPRINT│
+    │   SENSOR    │
+    │             │
+    │  ┌───────┐  │
+    │  │ SCAN  │  │
+    │  │ AREA  │  │
+    │  └───────┘  │
+    │             │
+    │  LED: 🔵/🔴 │
+    └─────────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      BREADBOARD LAYOUT (Optional)                       │
+└─────────────────────────────────────────────────────────────────────────┘
+
+If using a breadboard for prototyping:
+
+    Arduino Uno                Breadboard              R307 Sensor
+    ┌─────────┐               ┌─────────┐             ┌─────────┐
+    │         │               │         │             │         │
+    │  5V  ───┼───────────────┼─ + Rail ─────────────┼─ RED    │
+    │         │               │         │             │         │
+    │  GND ───┼───────────────┼─ - Rail ─────────────┼─ BLACK  │
+    │         │               │         │             │         │
+    │  Pin 2 ─┼───────────────┼─────────────────────┼─ GREEN  │
+    │         │               │         │             │         │
+    │  Pin 3 ─┼───────────────┼─────────────────────┼─ WHITE  │
+    │         │               │         │             │         │
+    └─────────┘               └─────────┘             └─────────┘
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      POWER SUPPLY NOTES                                 │
+└─────────────────────────────────────────────────────────────────────────┘
+
+R307 Power Requirements:
+• Voltage: 3.6V - 6.0V DC
+• Current: ~120mA (typical), ~150mA (peak)
+• Arduino 5V pin can supply up to 500mA
+• ✅ Arduino 5V is sufficient for single R307 sensor
+
+For multiple sensors or unstable power:
+• Use external 5V power supply (2A recommended)
+• Connect external GND to Arduino GND
+• Keep Arduino powered via USB
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      SERIAL COMMUNICATION                               │
+└─────────────────────────────────────────────────────────────────────────┘
+
+Two Serial Connections:
+
+1. Arduino ↔ R307 (Software Serial)
+   • Pins: 2 (RX), 3 (TX)
+   • Baud Rate: 57600
+   • Protocol: UART TTL
+   • Library: SoftwareSerial
+
+2. Arduino ↔ Computer (Hardware Serial)
+   • Pins: 0 (RX), 1 (TX) - via USB
+   • Baud Rate: 9600
+   • Protocol: USB Serial
+   • Library: Serial
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      LED INDICATOR MEANINGS                             │
+└─────────────────────────────────────────────────────────────────────────┘
+
+R307 LED Status:
+• 🔵 BLUE (Solid)    - Powered on, ready
+• 🔴 RED (Flashing)  - Scanning in progress
+• 🔴 RED (Solid)     - Error or communication issue
+• ⚫ OFF             - No power
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      SAFETY WARNINGS                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+⚠️  DO NOT:
+   • Connect VCC to 3.3V (may damage sensor)
+   • Reverse polarity (VCC to GND)
+   • Connect TX/RX to Arduino pins 0/1
+   • Touch sensor glass with wet fingers
+   • Expose sensor to direct sunlight
+
+✅  DO:
+   • Double-check wiring before powering on
+   • Use quality jumper wires
+   • Keep connections secure
+   • Clean sensor glass regularly
+   • Disconnect power when not in use
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      TESTING CHECKLIST                                  │
+└─────────────────────────────────────────────────────────────────────────┘
+
+Before powering on:
+□ RED wire to 5V
+□ BLACK wire to GND
+□ GREEN wire to Pin 2
+□ WHITE wire to Pin 3
+□ All connections secure
+□ No short circuits
+□ Arduino sketch uploaded
+
+After powering on:
+□ R307 LED turns on (blue)
+□ Arduino Serial Monitor shows "Sensor found"
+□ Can capture fingerprint image
+□ Can enroll fingerprint
+□ Can verify fingerprint
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      TROUBLESHOOTING                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+
+LED not turning on:
+→ Check RED (VCC) and BLACK (GND) connections
+→ Verify 5V output from Arduino (use multimeter)
+
+"Sensor not found" error:
+→ Check GREEN (TX) and WHITE (RX) connections
+→ Verify baud rate is 57600
+→ Try swapping GREEN and WHITE wires
+
+Communication errors:
+→ Check all 4 wires are firmly connected
+→ Verify no loose connections
+→ Try different jumper wires
+
+
+┌─────────────────────────────────────────────────────────────────────────┐
+│                      WIRE COLOR REFERENCE                               │
+└─────────────────────────────────────────────────────────────────────────┘
+
+Standard R307 Cable Colors:
+┌─────────┬─────────┬──────────┐
+│  Color  │  Pin    │ Function │
+├─────────┼─────────┼──────────┤
+│  🔴 RED  │  VCC    │  Power   │
+│  ⚫ BLACK│  GND    │  Ground  │
+│  🟢 GREEN│  TX     │  Transmit│
+│  ⚪ WHITE│  RX     │  Receive │
+└─────────┴─────────┴──────────┘
+
+Note: Some R307 sensors may have different wire colors.
+Always verify with your sensor's datasheet!
+
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                              END OF DIAGRAM                               ║
+║                                                                           ║
+║  For more information, see:                                               ║
+║  • HARDWARE_INTEGRATION_GUIDE.md                                          ║
+║  • Backend/arduino/README.md                                              ║
+║  • HARDWARE_SETUP_SUMMARY.md                                              ║
+╚═══════════════════════════════════════════════════════════════════════════╝
