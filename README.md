@@ -28,7 +28,7 @@
 
 ## ✨ Features
 
-![Frontend Interface](docs/images/hero.png)
+
 
 ### 🔹 Registration
 - Fingerprint enrollment via R307 sensor
@@ -61,44 +61,16 @@
 
 ```mermaid
 graph TD
-    subgraph Frontend [Frontend React]
-        F1[Registration Form]
-        F2[Fingerprint Scanner UI]
-        F3[Dashboard & Verification]
-        F4[Aadhaar Card Display]
-    end
+    F["<b>Frontend (React)</b><br/>• Registration Form<br/>• Fingerprint Scanner UI<br/>• Dashboard & Verification<br/>• Aadhaar Card Display"]
+    B["<b>Backend (Node.js + Express)</b><br/>• User Registration API<br/>• Fingerprint Enrollment API<br/>• Verification API<br/>• MongoDB Integration"]
+    Br["<b>Arduino Bridge (SerialPort)</b><br/>• R307 Sensor Comm<br/>• Fingerprint Enrollment<br/>• Image Capture"]
+    A["<b>Arduino Uno + R307 Sensor</b><br/>• Fingerprint Scanning<br/>• Template Storage<br/>• Matching Algorithm"]
+    D["<b>MongoDB Database</b><br/>• User Profiles<br/>• Fingerprint Templates<br/>• Bio IDs"]
 
-    subgraph Backend [Backend Node.js + Express]
-        B1[User Registration API]
-        B2[Fingerprint Enrollment API]
-        B3[Verification API]
-        B4[MongoDB Integration]
-    end
-
-    subgraph Bridge [Arduino Bridge SerialPort]
-        Br1[R307 Sensor Communication]
-        Br2[Fingerprint Enrollment]
-        Br3[Fingerprint Verification]
-        Br4[Image Capture]
-    end
-
-    subgraph Arduino [Arduino Uno + R307 Sensor]
-        A1[Fingerprint Scanning]
-        A2[Template Storage 127 max]
-        A3[Matching Algorithm]
-    end
-
-    subgraph Database [MongoDB Database]
-        D1[User Profiles]
-        D2[Fingerprint Templates]
-        D3[Bio IDs]
-        D4[Relationships]
-    end
-
-    Frontend -- HTTP/REST API --> Backend
-    Backend -- Serial Communication --> Bridge
-    Bridge -- UART Protocol --> Arduino
-    Backend -- MongoDB Driver --> Database
+    F -->|"HTTP/REST API"| B
+    B -->|"Serial Communication"| Br
+    Br -->|"UART Protocol"| A
+    B -->|"MongoDB Driver"| D
 ```
 
 ---
